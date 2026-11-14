@@ -2,15 +2,15 @@
 
 ![ASCII Garden](docs/screenshot.png)
 
-A Chrome new tab page full of little animals made of keyboard characters. They drift across the screen at different depths, flow around the clock and search box so they stay readable, dodge your cursor, and scatter when you click.
+A Chrome new tab page full of little animals made of keyboard characters. They drift across the screen at different depths, flow around the clock and search box so they stay readable, and scatter when you click.
 
 It also has Tabliss-style widgets: a clock, a greeting, splash text, a search box, quick links, todos and notes. Every widget has its own position, size, font, weight and colour.
 
 ## Features
 
 - **7 animals**: Butterfly, Koi, Jellyfish, Dragonfly, Frog, Crane, Crab. Every new tab opens with a random one, and you can turn that off in Tweaks. Each one is drawn from keyboard characters and animated (wings flap, koi tails swish, jellyfish pulse, frogs hop, crabs scuttle).
-- **Click anywhere to scatter** them. They also move out of the way of your cursor.
-- **Double-click to drop food**, and the nearest few come over to eat it. Hold the cursor still for a moment and one or two drift over to look at it, then startle when you move.
+- **Click anywhere to scatter** them.
+- **Double-click to drop food**, and the nearest few come over to eat it. Hold the cursor still for a moment and one or two drift over to look at it, then lose interest and wander off when you move.
 - **The sky follows the time of day**: deep navy at night, a rose glow at dawn, amber at dusk. You can turn this off in Tweaks.
 - **Settings sync**: settings, todos and notes follow you to other computers signed in to the same browser profile, and open new tabs update each other.
 - **Easy on the battery**: never more than 60 fps, 30 fps after two minutes without input, and a Low power option (30 fps, fewer animals) that switches itself on if the animation runs slowly on your computer.

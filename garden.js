@@ -552,7 +552,7 @@
   /* ---------- food and curiosity ---------- *
    * Double-click drops a few crumbs; the nearest animals come over and eat    *
    * them. Hold the cursor still and one or two wander over to look at it,     *
-   * then startle when it moves.                                               */
+   * then lose interest and drift off when it moves.                           */
   const foods = [];
   const FOOD_CHARS = ['·', '.', ':', '°', '*', '.'];
   const CURIOUS_AFTER = 2500; // ms of stillness
@@ -630,16 +630,13 @@
     curiousCount = pick.length || -1; // -1: nobody close enough, don't look again until the cursor moves
   }
 
-  // the cursor moved: anyone inspecting it startles and darts off
+  // the cursor moved: anyone inspecting it loses interest and wanders off, unhurried
   function startle() {
     if (!curiousCount) return;
     for (const e of creatures) {
       if (!e.curious) continue;
       e.curious = false;
-      const dx = e.x - mouse.x, dy = e.y - mouse.y, d = Math.hypot(dx, dy) || 1;
-      e.kx += (dx / d) * 320;
-      e.ky += (dy / d) * 320;
-      e.wander = Math.atan2(dy, dx);
+      e.wander = Math.atan2(e.y - mouse.y, e.x - mouse.x) + rand(-0.6, 0.6);
     }
     curiousCount = 0;
   }
@@ -761,17 +758,6 @@
 
     const kd = Math.exp(-dt * 1.9);
     e.kx *= kd; e.ky *= kd;
-
-    if (mouse.active) {
-      const dx = e.x - mouse.x, dy = e.y - mouse.y;
-      const d = Math.hypot(dx, dy);
-      const R = 70 + 60 * e.z;
-      if (d < R && d > 0.01) {
-        const push = (1 - d / R) * 900 * dt;
-        e.kx += (dx / d) * push;
-        e.ky += (dy / d) * push;
-      }
-    }
 
     sense(e);
     e.detour = e.avoidS > 0.05 ? 1.6 : e.detour - dt;
@@ -1061,10 +1047,11 @@
   }
 
   /* ---------- interaction ---------- */
+  const ripple = (x, y) => ripples.push({ x, y, t: 0, seed: Math.random() * TAU, k: (Math.random() * 6) | 0 });
+
   function scatter(x, y) {
     for (const e of creatures) e.curious = false;
     if (curiousCount) curiousCount = -1; // don't come straight back until the cursor moves
-    ripples.push({ x, y, t: 0, seed: Math.random() * TAU, k: (Math.random() * 6) | 0 });
     for (const e of creatures) {
       const dx = e.x - x, dy = e.y - y;
       const d = Math.hypot(dx, dy) || 1;
@@ -1081,17 +1068,39 @@
 
   const isUI = el => el && el.closest && el.closest('.ui');
 
-  // mouse: click scatters, the second click of a double-click drops food instead
+  // Mouse: a click scatters, a double-click drops food. The ripple shows at once,
+  // but the scatter waits a moment so the first click of a double-click doesn't
+  // send everyone away from the food it's about to drop.
+  const SCATTER_WAIT = 240; // ms
+  let pendingScatter = 0;
+  let lastScatter = 0;
   window.addEventListener('mousedown', ev => {
     if (isUI(ev.target)) return;
-    if (ev.button === 0 && ev.detail >= 2) dropFood(ev.clientX, ev.clientY);
-    else scatter(ev.clientX, ev.clientY);
+    const { clientX: x, clientY: y } = ev;
+    if (ev.button === 0 && ev.detail >= 2) {
+      if (pendingScatter) { clearTimeout(pendingScatter); pendingScatter = 0; }
+      else if (performance.now() - lastScatter < 700) calm(); // a slow double-click: the scatter already went
+      dropFood(x, y);
+      return;
+    }
+    ripple(x, y);
+    clearTimeout(pendingScatter);
+    pendingScatter = setTimeout(() => { pendingScatter = 0; lastScatter = performance.now(); scatter(x, y); }, SCATTER_WAIT);
   });
-  // touch and pen: tap scatters
+  // touch and pen: tap scatters straight away
   window.addEventListener('pointerdown', ev => {
     if (ev.pointerType === 'mouse' || isUI(ev.target)) return;
+    ripple(ev.clientX, ev.clientY);
     scatter(ev.clientX, ev.clientY);
   });
+
+  // undo the rush of a scatter that just happened
+  function calm() {
+    for (const e of creatures) {
+      e.kx *= 0.15; e.ky *= 0.15;
+      if (e.speedMul > 1.5) { e.speedMul = 1; e.timer = rand(0.3, 0.8); }
+    }
+  }
   window.addEventListener('pointermove', ev => {
     const now = performance.now();
     lastInput = now;
@@ -1113,7 +1122,7 @@
     SPECIES,
     setSpecies,
     syncCount,
-    scatter,
+    scatter: (x, y) => { ripple(x, y); scatter(x, y); },
     refreshObstacles,
     dropFood,
     get lowPower() { return lowPower(); },
