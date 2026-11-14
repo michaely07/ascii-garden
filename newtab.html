@@ -1,0 +1,36 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>New Tab</title>
+  <link rel="stylesheet" href="style.css">
+  <style id="customCss"></style>
+</head>
+<body>
+  <canvas id="garden" aria-hidden="true"></canvas>
+
+  <!-- nine Tabliss-style positions; widgets are placed into these -->
+  <div class="slots" id="slots"></div>
+
+  <nav class="picker ui" id="picker" aria-label="Choose animals"></nav>
+  <button class="tweaks-btn ui" id="tweaksBtn" type="button"><span aria-hidden="true">⚙</span> Tweaks</button>
+
+  <aside class="tweaks ui" id="tweaks" hidden>
+    <header>
+      <h2>Tweaks</h2>
+      <div>
+        <button type="button" id="tweaksReset">Reset</button>
+        <button type="button" id="tweaksClose" aria-label="Close tweaks">✕</button>
+      </div>
+    </header>
+    <div id="tweaksBody"></div>
+  </aside>
+
+  <div class="hint">click anywhere to scatter · 1–7 animals · W focus</div>
+
+  <script src="store.js"></script>
+  <script src="garden.js"></script>
+  <script src="ui.js"></script>
+</body>
+</html>
