@@ -780,7 +780,17 @@
     scatter,
     get current() { return current; },
     start(id) {
-      setSpecies(id || AG.store.get('species', 'butterfly'), true);
+      if (!id) {
+        const last = AG.store.get('species', 'butterfly');
+        if (T.randomAnimal) {
+          // a different animal from last time, picked at random on every new tab
+          const others = SPECIES.filter(s => s.id !== last);
+          id = others[(Math.random() * others.length) | 0].id;
+        } else {
+          id = last;
+        }
+      }
+      setSpecies(id, true);
       requestAnimationFrame(t => { last = t; frame(t); });
     },
   };

@@ -215,7 +215,10 @@
     { name: 'Perplexity', url: 'https://www.perplexity.ai/search?q=' },
     { name: 'DuckDuckGo', url: 'https://duckduckgo.com/?q=' },
     { name: 'Bing', url: 'https://www.bing.com/search?q=' },
+    { name: 'Gemini', url: 'https://gemini.google.com/app?q=' }, // appended so saved choices keep their index
   ];
+  // order shown in the settings dropdown
+  const ENGINE_ORDER = ['Google', 'ChatGPT', 'Claude', 'Gemini', 'Perplexity', 'DuckDuckGo', 'Bing'];
   function buildSearch(cfg) {
     const eng = ENGINES[clamp(cfg.engine | 0, 0, ENGINES.length - 1)];
     const input = h('input', {
@@ -226,7 +229,9 @@
     const engineBtn = h('button', {
       type: 'button', class: 'chip', title: 'Click to change where your search goes',
       onclick: () => {
-        T.search.engine = (T.search.engine + 1) % ENGINES.length;
+        const at = ENGINE_ORDER.indexOf(ENGINES[T.search.engine].name);
+        const nextName = ENGINE_ORDER[(at + 1) % ENGINE_ORDER.length];
+        T.search.engine = ENGINES.findIndex(e => e.name === nextName);
         save();
         renderWidgets();
         const q = $('q');
@@ -510,6 +515,7 @@
         range(T, 'depth', 'Farthest depth', 0.1, 1, 0.01, () => {}),
         range(T, 'trail', 'Trail', 0, 2.5, 0.05, () => {}),
         range(T, 'sparkle', 'Sparkle', 0, 1, 0.01, () => {}),
+        toggle(T, 'randomAnimal', 'Random animal on every new tab'),
         toggle(T, 'flow', 'Corner to corner'),
         range(T, 'direction', 'Direction (°)', 0, 359, 1, () => {}),
         toggle(T, 'focus', 'Focus mode (hide widgets, W)'),
@@ -536,7 +542,7 @@
         }),
       ),
       widgetSection('search',
-        select(T.search, 'engine', 'Search with', ENGINES.map((e, i) => [i, e.name]), true),
+        select(T.search, 'engine', 'Search with', ENGINE_ORDER.map(n => [ENGINES.findIndex(e => e.name === n), n]), true),
       ),
       widgetSection('links',
         range(T.links, 'columns', 'Columns', 1, 6, 1),

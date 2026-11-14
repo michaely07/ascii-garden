@@ -32,6 +32,7 @@
     // animals
     density: 1, speed: 1, size: 1.2, trail: 1, sparkle: 0.12,
     flow: true, direction: 49, depth: 0.25,
+    randomAnimal: true,
     focus: false,
     customCss: '',
     // widgets

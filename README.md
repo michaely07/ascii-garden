@@ -8,14 +8,14 @@ It also has Tabliss-style widgets: a clock, a greeting, splash text, a search bo
 
 ## Features
 
-- **7 animals**: Butterfly, Koi, Jellyfish, Dragonfly, Frog, Crane, Crab. Each one is drawn from keyboard characters and animated (wings flap, koi tails swish, jellyfish pulse, frogs hop, crabs scuttle).
+- **7 animals**: Butterfly, Koi, Jellyfish, Dragonfly, Frog, Crane, Crab. Every new tab opens with a random one, and you can turn that off in Tweaks. Each one is drawn from keyboard characters and animated (wings flap, koi tails swish, jellyfish pulse, frogs hop, crabs scuttle).
 - **Click anywhere to scatter** them. They also move out of the way of your cursor.
 - **Tweaks panel** with settings for density, speed, size, depth, trails, sparkle, and corner-to-corner flight with a direction.
 - **Widgets**, each with a 9-spot position grid like Tabliss:
   - Clock: digital or analogue, 12/24-hour, seconds, date, a label, and a time zone
   - Greeting: Garden wording ("Still up, Michael?") or Tabliss wording ("Rise and shine")
   - Splash text: one random line per new tab, or a fixed message like Tabliss's Message widget
-  - Search: Google, ChatGPT, Claude, Perplexity, DuckDuckGo or Bing. Typing a URL opens it.
+  - Search: Google, ChatGPT, Claude, Gemini, Perplexity, DuckDuckGo or Bing. Typing a URL opens it.
   - Quick links, Todos, Notes
   - Custom CSS
 - **Focus mode** hides the widgets so you only see the animals.
