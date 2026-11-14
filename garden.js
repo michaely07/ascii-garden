@@ -15,7 +15,9 @@
   // Character grid metrics (CSS px)
   const CW = 6.2;
   const CH = 7.2;
-  const FONT = '700 8.5px ui-monospace, "SF Mono", Menlo, Consolas, "Courier New", monospace';
+  const FONT = '700 8.5px "IBM Plex Mono", ui-monospace, "SF Mono", Menlo, Consolas, "Courier New", monospace';
+  // canvas text doesn't trigger web-font loading on its own, so ask for it up front
+  if (document.fonts && document.fonts.load) document.fonts.load(FONT).catch(() => {});
 
   /* ------------------------------------------------------------------ *
    *  Sprites. Every creature faces UP (head on the top row) except the *
@@ -342,6 +344,71 @@
     syncCount();
   }
 
+  /* ---------- widgets as soft obstacles ---------- *
+   * Every visible widget is a box the animals flow around, so the clock and   *
+   * search stay readable. The boxes add up to a smooth "hill"; animals slide  *
+   * downhill, so one caught between two stacked widgets escapes sideways.     */
+  let obstacles = [];
+  const OB_PAD = 6;
+
+  function refreshObstacles() {
+    obstacles = [];
+    if (T.focus) return;
+    for (const el of document.querySelectorAll('.slots .widget')) {
+      const r = el.getBoundingClientRect();
+      if (r.width < 1 || r.height < 1) continue;
+      obstacles.push({
+        cx: r.left + r.width / 2, cy: r.top + r.height / 2,
+        hw: r.width / 2 + OB_PAD, hh: r.height / 2 + OB_PAD,
+      });
+    }
+  }
+
+  // signed distance from a point to a box (negative inside)
+  function boxDist(o, x, y) {
+    const qx = Math.abs(x - o.cx) - o.hw, qy = Math.abs(y - o.cy) - o.hh;
+    return Math.hypot(Math.max(qx, 0), Math.max(qy, 0)) + Math.min(Math.max(qx, qy), 0);
+  }
+
+  // 0 when clear of every widget, rising as you get closer, above 1 inside one
+  function hill(x, y, zone) {
+    let p = 0;
+    for (const o of obstacles) {
+      const d = boxDist(o, x, y);
+      if (d < zone) { const f = (zone - d) / zone; p += f * f; }
+    }
+    return p;
+  }
+
+  const bodyRadius = e => Math.max(e.v.halfW, e.v.halfH) * renderScale(e) * 0.9;
+  const avoidZone = e => bodyRadius(e) + 40;
+
+  // sets e.avoidS (how hard to avoid, 0..2.5) and e.avoidX/Y (unit direction to steer)
+  function sense(e) {
+    e.avoidS = 0;
+    if (!obstacles.length) return;
+    const zone = avoidZone(e);
+    const p = hill(e.x, e.y, zone);
+    if (p <= 0) return;
+    const D = 3;
+    let gx = hill(e.x - D, e.y, zone) - hill(e.x + D, e.y, zone);
+    let gy = hill(e.x, e.y - D, zone) - hill(e.x, e.y + D, zone);
+    const gl = Math.hypot(gx, gy);
+    if (gl < 1e-6) return;
+    gx /= gl; gy /= gl;
+    // heading into the widget? also slide along its edge the way the animal is already going
+    const vx = e.vx + e.kx, vy = e.vy + e.ky;
+    const vl = Math.hypot(vx, vy) || 1;
+    const into = Math.max(0, -(vx * gx + vy * gy) / vl);
+    let tx = -gy, ty = gx;
+    if (tx * vx + ty * vy < 0) { tx = -tx; ty = -ty; }
+    const dx = gx + tx * into * 1.2, dy = gy + ty * into * 1.2;
+    const dl = Math.hypot(dx, dy) || 1;
+    e.avoidX = dx / dl;
+    e.avoidY = dy / dl;
+    e.avoidS = Math.min(p, 2.5);
+  }
+
   /* ---------- creatures ---------- */
   let current = null;
   let creatures = [];
@@ -374,6 +441,7 @@
       x: opts.x != null ? opts.x : rand(0, W),
       y: opts.y != null ? opts.y : rand(0, H),
       vx: 0, vy: 0, kx: 0, ky: 0,
+      ax: 0, ay: 0, avoidS: 0, avoidX: 0, avoidY: 0, detour: 0,
       heading: ang, wander: ang, turn: 0,
       base, speedMul: 1,
       scale: rand(sp.scale[0], sp.scale[1]),
@@ -393,6 +461,11 @@
     e.vx = Math.cos(ang) * base * (0.4 + 0.6 * z);
     e.vy = Math.sin(ang) * base * (0.4 + 0.6 * z);
     if (sp.fixedHeading) e.heading = -Math.PI / 2;
+    // don't spawn on top of a widget
+    if (opts.x == null && opts.y == null && obstacles.length) {
+      const zone = avoidZone(e);
+      for (let i = 0; i < 16 && hill(e.x, e.y, zone) > 0; i++) { e.x = rand(0, W); e.y = rand(0, H); }
+    }
     return e;
   }
 
@@ -440,7 +513,10 @@
     e.turn *= Math.pow(0.35, dt);
     e.turn = clamp(e.turn, -2.2, 2.2);
     e.wander += e.turn * dt;
-    if (T.flow && !e.sp.noFlow) e.wander += angDiff(e.wander, flowAngle()) * Math.min(1, dt * 0.5);
+    // (the flow pull pauses while going around a widget, so the flow can't pin them into a nook)
+    if (T.flow && !e.sp.noFlow && e.detour <= 0) e.wander += angDiff(e.wander, flowAngle()) * Math.min(1, dt * 0.5);
+    // turn away from widgets (stronger than the flow pull, so they go around and then carry on)
+    if (e.avoidS > 0) e.wander += angDiff(e.wander, Math.atan2(e.avoidY, e.avoidX)) * Math.min(1, dt * 2.2 * e.avoidS);
     const s = e.base * e.speedMul * T.speed * (0.4 + 0.6 * e.z);
     const k = Math.min(1, steer * dt);
     e.vx += (Math.cos(e.wander) * s - e.vx) * k;
@@ -476,9 +552,13 @@
       if (kick > 40 && e.hop < 0.3) {
         leap(e, Math.atan2(e.ky, e.kx), Math.min(520, 200 + kick * 0.9));
         e.kx = e.ky = 0;
+      } else if (e.avoidS > 0.35 && e.hop < 0.3) {
+        // landed too close to a widget: hop clear of it
+        leap(e, Math.atan2(e.avoidY, e.avoidX) + rand(-0.35, 0.35), rand(200, 280));
       } else if (e.timer <= 0) {
         let a = e.heading + rand(-0.9, 0.9);
         if (T.flow) a += angDiff(a, flowAngle()) * 0.5;
+        if (e.avoidS > 0) a += angDiff(a, Math.atan2(e.avoidY, e.avoidX)) * Math.min(1, e.avoidS * 2);
         leap(e, a, rand(160, 270) * (0.5 + 0.5 * e.z) * T.speed);
       }
     },
@@ -518,13 +598,21 @@
       }
     }
 
+    sense(e);
+    e.detour = e.avoidS > 0.05 ? 1.6 : e.detour - dt;
     MOTION[sp.motion](e, dt, t);
 
-    e.x += (e.vx + e.kx) * dt;
-    e.y += (e.vy + e.ky) * dt;
+    // a gentle push out of the widgets' space (frogs hop away instead of sliding)
+    const push = sp.motion === 'hop' ? 0 : e.avoidS * (110 + e.base * 1.5);
+    const ease = Math.min(1, dt * 5);
+    e.ax += (e.avoidX * push - e.ax) * ease;
+    e.ay += (e.avoidY * push - e.ay) * ease;
+
+    e.x += (e.vx + e.kx + e.ax) * dt;
+    e.y += (e.vy + e.ky + e.ay) * dt;
 
     if (!sp.fixedHeading && sp.motion !== 'hop') {
-      const tvx = e.vx + e.kx, tvy = e.vy + e.ky;
+      const tvx = e.vx + e.kx + e.ax, tvy = e.vy + e.ky + e.ay;
       if (tvx * tvx + tvy * tvy > 9) {
         const a = Math.atan2(tvy, tvx);
         e.heading += angDiff(e.heading, a) * Math.min(1, dt * (sp.sideways ? 2.5 : 6));
@@ -774,14 +862,18 @@
 
 
 
-  window.addEventListener('resize', resize);
+  window.addEventListener('resize', () => { resize(); refreshObstacles(); });
   resize();
+  // widgets change size now and then (fonts loading, the clock ticking, notes growing)
+  setInterval(refreshObstacles, 1000);
+  if (document.fonts && document.fonts.ready) document.fonts.ready.then(refreshObstacles);
 
   AG.garden = {
     SPECIES,
     setSpecies,
     syncCount,
     scatter,
+    refreshObstacles,
     get current() { return current; },
     start(id) {
       if (!id) {

@@ -24,8 +24,6 @@
   const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
   const save = () => AG.save();
 
-  let userName = AG.store.get('name', 'Michael');
-
   /* ================================================================== *
    *  Widgets                                                            *
    * ================================================================== */
@@ -134,48 +132,27 @@
   }
 
   /* ---------- greeting ---------- */
-  function greetingParts(hour) {
+  function greetingFor(hour) {
     if (T.greeting.style === 'tabliss') {
-      const word =
-        hour <= 2 ? 'Sleep well' : hour <= 5 ? 'Rise and shine' : hour <= 9 ? 'Good morning' :
+      return hour <= 2 ? 'Sleep well' : hour <= 5 ? 'Rise and shine' : hour <= 9 ? 'Good morning' :
         hour <= 13 ? 'Hello' : hour <= 17 ? 'Good afternoon' : hour <= 21 ? 'Good evening' : 'Good night';
-      return [word, ''];
     }
-    if (hour >= 5 && hour < 12) return ['Good morning', ''];
-    if (hour >= 12 && hour < 17) return ['Good afternoon', ''];
-    if (hour >= 17 && hour < 22) return ['Good evening', ''];
-    return ['Still up', '?'];
+    if (hour >= 5 && hour < 12) return 'Good morning';
+    if (hour >= 12 && hour < 17) return 'Good afternoon';
+    if (hour >= 17 && hour < 22) return 'Good evening';
+    return 'Still up?';
   }
 
   function buildGreeting(cfg) {
-    const pre = h('span');
-    const name = h('span', {
-      class: 'name ui', contenteditable: 'true', spellcheck: 'false',
-      title: 'Click to change your name',
-      onkeydown: ev => { if (ev.key === 'Enter' || ev.key === 'Escape') { ev.preventDefault(); ev.target.blur(); } },
-      onblur: ev => {
-        userName = ev.target.textContent.replace(/\s+/g, ' ').trim().slice(0, 40);
-        AG.store.set('name', userName);
-        tickGreeting();
-        renderSplashText();
-        syncSettingsName();
-      },
-    });
-    const post = h('span');
-    refs.greeting = { pre, name, post, hour: -1 };
-    return frame(cfg, 'greeting-widget', h('h2', null, pre, name, post));
+    refs.greeting = h('h2');
+    return frame(cfg, 'greeting-widget', refs.greeting);
   }
 
   function tickGreeting() {
-    const r = refs.greeting;
-    if (!T.greeting.on || !r) return;
-    const hour = timeParts(T.clock.timeZone).h;
-    const [word, end] = greetingParts(hour);
-    const hasName = !!userName;
-    r.pre.textContent = hasName ? `${word}, ` : word;
-    if (document.activeElement !== r.name) r.name.textContent = userName;
-    r.name.hidden = !hasName;
-    r.post.textContent = end;
+    const el = refs.greeting;
+    if (!T.greeting.on || !el) return;
+    const word = greetingFor(timeParts(T.clock.timeZone).h);
+    if (el.textContent !== word) el.textContent = word;
   }
 
   /* ---------- splash text (Tabliss "Message") ---------- */
@@ -188,8 +165,7 @@
     splashLine = next;
   }
   function splashContent() {
-    const raw = T.splash.mode === 'random' ? splashLine : String(T.splash.text || '');
-    return raw.replace(/\{name\}/gi, userName || 'friend');
+    return T.splash.mode === 'random' ? splashLine : String(T.splash.text || '');
   }
   function buildSplash(cfg) {
     const el = h('h3', {
@@ -210,34 +186,96 @@
   /* ---------- search ---------- */
   const ENGINES = [
     { name: 'Google', url: 'https://www.google.com/search?q=' },
-    { name: 'ChatGPT', url: 'https://chatgpt.com/?q=' },
-    { name: 'Claude', url: 'https://claude.ai/new?q=' },
-    { name: 'Perplexity', url: 'https://www.perplexity.ai/search?q=' },
+    { name: 'ChatGPT', url: 'https://chatgpt.com/?q=', ai: true },
+    { name: 'Claude', url: 'https://claude.ai/new?q=', ai: true },
+    { name: 'Perplexity', url: 'https://www.perplexity.ai/search?q=', ai: true },
     { name: 'DuckDuckGo', url: 'https://duckduckgo.com/?q=' },
     { name: 'Bing', url: 'https://www.bing.com/search?q=' },
-    { name: 'Gemini', url: 'https://gemini.google.com/app?q=' }, // appended so saved choices keep their index
+    { name: 'Gemini', url: 'https://gemini.google.com/app?q=', ai: true }, // appended so saved choices keep their index
   ];
-  // order shown in the settings dropdown
-  const ENGINE_ORDER = ['Google', 'ChatGPT', 'Claude', 'Gemini', 'Perplexity', 'DuckDuckGo', 'Bing'];
+  // order shown in the engine menu and the settings dropdown
+  const ENGINE_ORDER = ['Google', 'ChatGPT', 'Claude', 'Gemini', 'Perplexity', 'DuckDuckGo', 'Bing']
+    .map(n => ENGINES.findIndex(e => e.name === n));
+  const engineAt = i => ENGINES[clamp(i | 0, 0, ENGINES.length - 1)];
+  const placeholderFor = e => (e.ai ? `Ask ${e.name} anything…` : `Search ${e.name} or type a URL`);
+
+  // switch engine in place (no re-render, so the typed text and focus stay put)
+  function setEngine(i) {
+    T.search.engine = i;
+    save();
+    const r = refs.search;
+    if (!r) return;
+    const e = engineAt(i);
+    r.input.placeholder = placeholderFor(e);
+    r.label.textContent = e.name;
+    r.chip.title = `Searching with ${e.name}. Press Tab in the box to switch.`;
+    for (const opt of r.menu.children) opt.setAttribute('aria-selected', String(Number(opt.dataset.engine) === i));
+    r.chip.classList.remove('bump');
+    void r.chip.offsetWidth; // restart the animation
+    r.chip.classList.add('bump');
+  }
+  function stepEngine(dir) {
+    const at = ENGINE_ORDER.indexOf(T.search.engine | 0);
+    setEngine(ENGINE_ORDER[(at + dir + ENGINE_ORDER.length) % ENGINE_ORDER.length]);
+  }
+
+  function openEngineMenu(open) {
+    const r = refs.search;
+    if (!r) return;
+    if (open) {
+      // open upwards when there isn't room below (e.g. search placed in a bottom slot)
+      const rect = r.chip.getBoundingClientRect();
+      r.menu.classList.toggle('up', rect.bottom + 270 > window.innerHeight);
+    }
+    r.menu.hidden = !open;
+    r.chip.setAttribute('aria-expanded', String(open));
+    if (open) {
+      const sel = r.menu.querySelector('[aria-selected="true"]') || r.menu.firstChild;
+      sel.focus();
+    }
+  }
+
   function buildSearch(cfg) {
-    const eng = ENGINES[clamp(cfg.engine | 0, 0, ENGINES.length - 1)];
+    const eng = engineAt(cfg.engine);
     const input = h('input', {
       id: 'q', type: 'text', autocomplete: 'off', spellcheck: 'false',
-      placeholder: cfg.engine ? `Ask ${eng.name} anything...` : 'Ask anything...',
+      placeholder: placeholderFor(eng),
       'aria-label': 'Search or type a URL',
-    });
-    const engineBtn = h('button', {
-      type: 'button', class: 'chip', title: 'Click to change where your search goes',
-      onclick: () => {
-        const at = ENGINE_ORDER.indexOf(ENGINES[T.search.engine].name);
-        const nextName = ENGINE_ORDER[(at + 1) % ENGINE_ORDER.length];
-        T.search.engine = ENGINES.findIndex(e => e.name === nextName);
-        save();
-        renderWidgets();
-        const q = $('q');
-        if (q) q.focus();
+      onkeydown: ev => {
+        if (ev.key === 'Tab' && !ev.altKey && !ev.ctrlKey && !ev.metaKey) {
+          ev.preventDefault();
+          stepEngine(ev.shiftKey ? -1 : 1);
+        } else if (ev.key === 'Escape') input.blur();
       },
-    }, '+ ', eng.name);
+    });
+    const label = h('span', null, eng.name);
+    const chip = h('button', {
+      type: 'button', class: 'chip engine-chip', 'aria-haspopup': 'listbox', 'aria-expanded': 'false',
+      title: `Searching with ${eng.name}. Press Tab in the box to switch.`,
+      onclick: () => openEngineMenu(menu.hidden),
+    }, label, svgIcon('M7 10l5 5 5-5', 'chev'));
+    const pick = i => { setEngine(i); openEngineMenu(false); input.focus(); };
+    const menu = h('div', {
+      class: 'engine-menu', role: 'listbox', 'aria-label': 'Search with', hidden: true,
+      onkeydown: ev => {
+        const opts = [...menu.children];
+        const at = opts.indexOf(document.activeElement);
+        if (ev.key === 'ArrowDown' || ev.key === 'ArrowUp') {
+          ev.preventDefault();
+          opts[(at + (ev.key === 'ArrowDown' ? 1 : -1) + opts.length) % opts.length].focus();
+        } else if (ev.key === 'Escape' || ev.key === 'Tab') {
+          ev.preventDefault();
+          ev.stopPropagation();
+          openEngineMenu(false);
+          chip.focus();
+        }
+      },
+    }, ENGINE_ORDER.map(i => h('button', {
+      type: 'button', role: 'option', class: 'engine-opt', 'data-engine': String(i),
+      'aria-selected': String(i === (cfg.engine | 0)),
+      onclick: () => pick(i),
+    }, ENGINES[i].name, h('small', null, ENGINES[i].ai ? 'ask' : 'search'))));
+    refs.search = { input, label, chip, menu };
     const form = h('form', {
       class: 'search ui', autocomplete: 'off',
       onsubmit: ev => {
@@ -247,14 +285,14 @@
         const looksLikeUrl = !/\s/.test(text) && /^(https?:\/\/)?([\w-]+\.)+[a-z]{2,}(:\d+)?(\/.*)?$/i.test(text);
         window.location.href = looksLikeUrl
           ? (/^https?:\/\//i.test(text) ? text : 'https://' + text)
-          : ENGINES[T.search.engine].url + encodeURIComponent(text);
+          : engineAt(T.search.engine).url + encodeURIComponent(text);
       },
     },
       h('div', { class: 'search-row' },
         svgIcon('M11 4.5a6.5 6.5 0 1 1 0 13a6.5 6.5 0 0 1 0-13zM20 20l-4.2-4.2', 'search-icon'),
         input),
       h('div', { class: 'search-meta' },
-        engineBtn,
+        h('div', { class: 'engine-picker' }, chip, menu),
         h('button', { type: 'submit', class: 'send', 'aria-label': 'Search' }, svgIcon('M12 19V5M6 11l6-6 6 6'))),
     );
     return frame(cfg, 'search-widget', form);
@@ -368,7 +406,14 @@
     if (keepSearch !== null && $('q')) { $('q').value = keepSearch; }
     if (focusTodoInput && $('todoInput')) { $('todoInput').focus(); focusTodoInput = false; }
     applyCustomCss();
+    garden.refreshObstacles();
   }
+
+  // close the engine menu when clicking anywhere else
+  document.addEventListener('pointerdown', ev => {
+    const r = refs.search;
+    if (r && !r.menu.hidden && !ev.target.closest('.engine-picker')) openEngineMenu(false);
+  });
 
   function applyCustomCss() { $('customCss').textContent = T.customCss || ''; }
 
@@ -397,7 +442,6 @@
   const body = $('tweaksBody');
   const openSections = new Set(AG.store.get('openSections', ['Animals']));
   let statusEl = null;
-  let nameInput = null;
 
   const fmt = (v, step) => (step >= 1 ? String(Math.round(v)) : Number(v).toFixed(2));
 
@@ -499,13 +543,9 @@
       h('button', { type: 'button', class: 'mini', onclick: () => { cfg.items.push({ name: '', url: '' }); save(); refreshPanel(); } }, '+ Add link'));
   }
 
-  function syncSettingsName() { if (nameInput) nameInput.value = userName; }
-
   function buildPanel() {
     body.textContent = '';
     const c = T.clock;
-    nameInput = h('input', { type: 'text', value: userName, placeholder: 'Your name (optional)',
-      onchange: () => { userName = nameInput.value.trim().slice(0, 40); AG.store.set('name', userName); renderWidgets(); } });
 
     body.append(
       section('Animals',
@@ -531,18 +571,18 @@
         text(c, 'timeZone', 'Time zone', 'Local time (or e.g. Asia/Tokyo)', { list: timeZoneList().id }),
       ),
       widgetSection('greeting',
-        h('label', { class: 'row stack' }, h('span', null, 'Name'), nameInput),
-        select(T.greeting, 'style', 'Phrasing', [['garden', 'Garden (… Still up, Michael?)'], ['tabliss', 'Tabliss (Rise and shine / Hello …)']]),
+        select(T.greeting, 'style', 'Phrasing', [['garden', 'Garden (Good morning … Still up?)'], ['tabliss', 'Tabliss (Rise and shine / Hello …)']]),
       ),
       widgetSection('splash',
         select(T.splash, 'mode', 'Show', [['random', 'One random line per new tab'], ['all', 'All of it, as written (like Tabliss)']]),
         area(T.splash, 'text', T.splash.mode === 'random' ? 'Lines (one per line)' : 'Message', 6, {
           live: () => { if (T.splash.mode === 'random' && !splashLines().includes(splashLine)) pickSplash(); renderSplashText(); },
-          note: '{name} becomes your name.' + (T.splash.mode === 'random' ? ' Click the text on the page to shuffle.' : ''),
+          note: T.splash.mode === 'random' ? 'Click the text on the page to shuffle.' : null,
         }),
       ),
       widgetSection('search',
-        select(T.search, 'engine', 'Search with', ENGINE_ORDER.map(n => [ENGINES.findIndex(e => e.name === n), n]), true),
+        select(T.search, 'engine', 'Search with', ENGINE_ORDER.map(i => [i, ENGINES[i].name]), true),
+        h('p', { class: 'note' }, 'Press Tab in the search box to switch engines.'),
       ),
       widgetSection('links',
         range(T.links, 'columns', 'Columns', 1, 6, 1),
@@ -675,7 +715,6 @@
           seen.add('greeting');
           place('greeting', w);
           T.greeting.style = 'tabliss';
-          if (typeof d.name === 'string') { userName = d.name.trim(); AG.store.set('name', userName); }
           imported.push('Greeting');
           break;
         }
@@ -757,7 +796,7 @@
   }
 
   function exportOurs() {
-    const data = { app: 'ascii-garden', version: 2, settings: T, name: userName, species: garden.current && garden.current.id };
+    const data = { app: 'ascii-garden', version: 2, settings: T, species: garden.current && garden.current.id };
     const url = URL.createObjectURL(new Blob([JSON.stringify(data, null, 2)], { type: 'application/json' }));
     const a = h('a', { href: url, download: 'ascii-garden-settings.json', style: { display: 'none' } });
     document.body.append(a);
@@ -774,7 +813,6 @@
       return;
     }
     AG.replaceSettings(json.settings);
-    if (typeof json.name === 'string') { userName = json.name; AG.store.set('name', userName); }
     if (json.species) garden.setSpecies(json.species);
     garden.syncCount();
     pickSplash();
@@ -803,8 +841,8 @@
    *  Go                                                                 *
    * ================================================================== */
   pickSplash();
+  renderWidgets(); // lay out widgets first so the animals spawn around them
   garden.start();
   renderPicker();
-  renderWidgets();
   setInterval(() => { tickClock(); tickGreeting(); }, 1000);
 })();

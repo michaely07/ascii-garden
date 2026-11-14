@@ -21,7 +21,7 @@
   const DEFAULT_SPLASH = [
     'stay curious.',
     'one tab at a time.',
-    "you've got this, {name}.",
+    "you've got this.",
     'drink some water.',
     'build something weird today.',
     "click anywhere. they don't bite.",
@@ -73,6 +73,9 @@
     return out;
   }
 
+  // "you've got this, {name}." -> "you've got this."   "{name}, ship it." -> "ship it."
+  const stripName = s => String(s).replace(/\{name\}[ \t]*,[ \t]*/gi, '').replace(/,?[ \t]*\{name\}/gi, '');
+
   function load() {
     const raw = store.get('tweaks', {});
     const T = merge(DEFAULTS, raw);
@@ -88,6 +91,9 @@
     }
     const oldEngine = store.get('engine', null);
     if (typeof oldEngine === 'number' && !(isObj(raw.search) && 'engine' in raw.search)) T.search.engine = oldEngine;
+    // names are gone: drop the stored one and any {name} placeholders in saved splash text
+    try { localStorage.removeItem(PREFIX + 'name'); } catch (_) { /* storage unavailable */ }
+    T.splash.text = stripName(T.splash.text);
     return T;
   }
 
@@ -100,6 +106,7 @@
   AG.save = () => store.set('tweaks', AG.T);
   AG.replaceSettings = next => {
     const fresh = merge(DEFAULTS, next);
+    fresh.splash.text = stripName(fresh.splash.text);
     for (const k of Object.keys(AG.T)) delete AG.T[k];
     Object.assign(AG.T, fresh);
     AG.save();

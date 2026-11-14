@@ -2,7 +2,7 @@
 
 ![ASCII Garden](docs/screenshot.png)
 
-A Chrome new tab page full of little animals made of keyboard characters. They drift across the screen at different depths, dodge your cursor, and scatter when you click.
+A Chrome new tab page full of little animals made of keyboard characters. They drift across the screen at different depths, flow around the clock and search box so they stay readable, dodge your cursor, and scatter when you click.
 
 It also has Tabliss-style widgets: a clock, a greeting, splash text, a search box, quick links, todos and notes. Every widget has its own position, size, font, weight and colour.
 
@@ -13,9 +13,9 @@ It also has Tabliss-style widgets: a clock, a greeting, splash text, a search bo
 - **Tweaks panel** with settings for density, speed, size, depth, trails, sparkle, and corner-to-corner flight with a direction.
 - **Widgets**, each with a 9-spot position grid like Tabliss:
   - Clock: digital or analogue, 12/24-hour, seconds, date, a label, and a time zone
-  - Greeting: Garden wording ("Still up, Michael?") or Tabliss wording ("Rise and shine")
+  - Greeting: Garden wording ("Good morning" … "Still up?") or Tabliss wording ("Rise and shine")
   - Splash text: one random line per new tab, or a fixed message like Tabliss's Message widget
-  - Search: Google, ChatGPT, Claude, Gemini, Perplexity, DuckDuckGo or Bing. Typing a URL opens it.
+  - Search: Google, ChatGPT, Claude, Gemini, Perplexity, DuckDuckGo or Bing. Pick one from the menu under the box, or press Tab in the box to switch. Typing a URL opens it.
   - Quick links, Todos, Notes
   - Custom CSS
 - **Focus mode** hides the widgets so you only see the animals.
@@ -41,6 +41,7 @@ To update, pull the latest changes and click the reload icon on the extension's 
 | `Space` | Scatter from the centre |
 | `W` | Focus mode |
 | `/` | Jump to search |
+| `Tab` / `Shift+Tab` | Switch search engine (in the search box) |
 | `T` | Add a todo (when the Todos widget is on) |
 | `Esc` | Close Tweaks |
 
@@ -54,6 +55,7 @@ To update, pull the latest changes and click the reload icon on the extension's 
 | `garden.js` | The animals: sprites, motion, depth, trails, and click-to-scatter on a canvas |
 | `ui.js` | Widgets, the Tweaks panel, Tabliss import, and keyboard shortcuts |
 | `style.css` | Styles |
+| `fonts/` | Bricolage Grotesque (text) and IBM Plex Mono (the animals), bundled so it looks the same on every computer |
 
 ### Adding an animal
 
@@ -77,3 +79,5 @@ Sprites face up, and the `deform` function for each species animates the grid.
 ## Credits
 
 Inspired by [stephenz.mp4's "ASCII animals" reel](https://www.instagram.com/reel/DftQVk-Tfok/) and [pocketstudio's ascii animals](https://www.pocketstudio.design/ascii-animals-app/index.html). The widget ideas and settings format come from [Tabliss](https://github.com/joelshepherd/tabliss).
+
+Fonts: [Bricolage Grotesque](https://github.com/ateliertriay/bricolage) and [IBM Plex Mono](https://github.com/IBM/plex), both under the SIL Open Font License (see `fonts/`).
