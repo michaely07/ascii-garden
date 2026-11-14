@@ -383,6 +383,8 @@
       timer: rand(0.2, 3),
       hop: 0,
       alpha: opts.fade ? 0 : 1,
+      delay: opts.delay || 0,   // seconds to wait before fading in
+      initialFade: !!opts.delay, // slower, gentler fade on a fresh tab
       target: 1,
       leaving: false,
       trail: [], trailT: 0,
@@ -426,7 +428,8 @@
     }
     current = sp;
     const n = targetCount(sp);
-    for (let i = 0; i < n; i++) addCreature(spawn(sp, { fade: !initial }));
+    // on a fresh tab they fade in one by one; when switching animals they fade in together
+    for (let i = 0; i < n; i++) addCreature(spawn(sp, { fade: true, delay: initial ? rand(0.15, 1.4) : 0 }));
     AG.store.set('species', sp.id);
     if (AG.onSpecies) AG.onSpecies(sp);
   }
@@ -498,7 +501,8 @@
 
   function update(e, dt, t) {
     const sp = e.sp;
-    e.alpha += (e.target - e.alpha) * Math.min(1, dt * (e.leaving ? 2.2 : 1.6));
+    if (e.delay > 0) e.delay -= dt;
+    else e.alpha += (e.target - e.alpha) * Math.min(1, dt * (e.leaving ? 2.2 : e.initialFade ? 1.1 : 1.6));
 
     const kd = Math.exp(-dt * 1.9);
     e.kx *= kd; e.ky *= kd;
