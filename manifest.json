@@ -1,8 +1,9 @@
 {
   "manifest_version": 3,
   "name": "ASCII Garden",
-  "version": "1.4.0",
+  "version": "1.5.0",
   "description": "Animals made of keyboard characters on your new tab, plus Tabliss-style clock, greeting, splash text, links, todos and notes.",
+  "permissions": ["storage"],
   "chrome_url_overrides": {
     "newtab": "newtab.html"
   },

@@ -10,6 +10,10 @@ It also has Tabliss-style widgets: a clock, a greeting, splash text, a search bo
 
 - **7 animals**: Butterfly, Koi, Jellyfish, Dragonfly, Frog, Crane, Crab. Every new tab opens with a random one, and you can turn that off in Tweaks. Each one is drawn from keyboard characters and animated (wings flap, koi tails swish, jellyfish pulse, frogs hop, crabs scuttle).
 - **Click anywhere to scatter** them. They also move out of the way of your cursor.
+- **Double-click to drop food**, and the nearest few come over to eat it. Hold the cursor still for a moment and one or two drift over to look at it, then startle when you move.
+- **The sky follows the time of day**: deep navy at night, a rose glow at dawn, amber at dusk. You can turn this off in Tweaks.
+- **Settings sync**: settings, todos and notes follow you to other computers signed in to the same browser profile, and open new tabs update each other.
+- **Easy on the battery**: never more than 60 fps, 30 fps after two minutes without input, and a Low power option (30 fps, fewer animals) that switches itself on if the animation runs slowly on your computer.
 - **Tweaks panel** with settings for density, speed, size, depth, trails, sparkle, and corner-to-corner flight with a direction.
 - **Widgets**, each with a 9-spot position grid like Tabliss:
   - Clock: digital or analogue, 12/24-hour, seconds, date, a label, and a time zone
@@ -49,10 +53,10 @@ To update, pull the latest changes and click the reload icon on the extension's 
 
 | File | What it does |
 | --- | --- |
-| `manifest.json` | Extension manifest (MV3, overrides the new tab page, no permissions) |
+| `manifest.json` | Extension manifest (MV3, overrides the new tab page; `storage` permission for settings sync) |
 | `newtab.html` | Page shell |
-| `store.js` | Settings, their defaults, and saving to `localStorage` |
-| `garden.js` | The animals: sprites, motion, depth, trails, and click-to-scatter on a canvas |
+| `store.js` | Settings, their defaults, saving to `localStorage`, and syncing with `chrome.storage.sync` |
+| `garden.js` | The animals: sprites, motion, depth, trails, widget avoidance, food and curiosity, frame pacing |
 | `ui.js` | Widgets, the Tweaks panel, Tabliss import, and keyboard shortcuts |
 | `style.css` | Styles |
 | `fonts/` | Bricolage Grotesque (text) and IBM Plex Mono (the animals), bundled so it looks the same on every computer |

@@ -403,11 +403,24 @@
     document.body.classList.toggle('focus', T.focus);
     tickClock();
     tickGreeting();
-    if (keepSearch !== null && $('q')) { $('q').value = keepSearch; }
+    if (keepSearch !== null && $('q')) { $('q').value = keepSearch; $('q').focus(); }
     if (focusTodoInput && $('todoInput')) { $('todoInput').focus(); focusTodoInput = false; }
     applyCustomCss();
     garden.refreshObstacles();
   }
+
+  // settings changed on another computer or in another tab (via sync)
+  AG.onRemoteSettings = keys => {
+    const a = document.activeElement;
+    // don't yank a todo / note out from under someone typing in it; it catches up on the next render
+    const typingInWidget = a && a.id !== 'q' && a.closest && a.closest('.slots') &&
+      (a.tagName === 'INPUT' || a.tagName === 'TEXTAREA' || a.isContentEditable);
+    if (keys.includes('density')) garden.syncCount();
+    if (keys.includes('splash') && T.splash.mode === 'random' && !splashLines().includes(splashLine)) pickSplash();
+    updateSky();
+    if (!typingInWidget) renderWidgets();
+    if (!panel.hidden && !panel.contains(a)) refreshPanel();
+  };
 
   // close the engine menu when clicking anywhere else
   document.addEventListener('pointerdown', ev => {
@@ -416,6 +429,51 @@
   });
 
   function applyCustomCss() { $('customCss').textContent = T.customCss || ''; }
+
+  /* ================================================================== *
+   *  Sky: the background follows the time of day (your local time)      *
+   * ================================================================== */
+  // [hour, background rgb, glow rgba, grid-line alpha]
+  const SKY = [
+    [0, [6, 8, 17], [45, 60, 130, 0.13], 0.026],     // night: deep navy, moonlit
+    [4.5, [6, 8, 17], [45, 60, 130, 0.13], 0.026],
+    [6, [15, 11, 21], [200, 95, 130, 0.17], 0.032],  // dawn: rose
+    [7.5, [12, 12, 18], [235, 160, 95, 0.09], 0.036],
+    [10, [11, 12, 17], [0, 0, 0, 0], 0.04],          // day: the original neutral
+    [16, [11, 12, 17], [0, 0, 0, 0], 0.04],
+    [18, [17, 12, 12], [235, 125, 55, 0.18], 0.036], // dusk: amber
+    [19.5, [14, 10, 19], [160, 75, 150, 0.14], 0.032], // plum
+    [21.5, [7, 9, 18], [45, 60, 130, 0.13], 0.028],
+    [24, [6, 8, 17], [45, 60, 130, 0.13], 0.026],
+  ];
+  const DEFAULT_SKY = { bg: '#0b0c11', glow: 'rgba(0, 0, 0, 0)', line: 'rgba(255, 255, 255, 0.04)' };
+
+  function skyAt(hour) {
+    let i = 0;
+    while (i < SKY.length - 2 && hour >= SKY[i + 1][0]) i++;
+    const [h0, b0, g0, l0] = SKY[i], [h1, b1, g1, l1] = SKY[i + 1];
+    const f = clamp((hour - h0) / (h1 - h0), 0, 1);
+    const mix = (a, b) => a + (b - a) * f;
+    const bg = b0.map((v, k) => Math.round(mix(v, b1[k])));
+    // blend glow colours; when one end has no glow, keep the other's colour and just fade it
+    const glowA = mix(g0[3], g1[3]);
+    const rgb = !g0[3] ? g1 : !g1[3] ? g0 : g0.map((v, k) => mix(v, g1[k]));
+    return {
+      bg: `rgb(${bg.join(', ')})`,
+      glow: `rgba(${rgb.slice(0, 3).map(Math.round).join(', ')}, ${glowA.toFixed(3)})`,
+      line: `rgba(255, 255, 255, ${mix(l0, l1).toFixed(3)})`,
+    };
+  }
+
+  function updateSky() {
+    const now = new Date();
+    const s = T.sky ? skyAt(now.getHours() + now.getMinutes() / 60) : DEFAULT_SKY;
+    const root = document.documentElement.style;
+    root.setProperty('--bg', s.bg);
+    root.setProperty('--glow', s.glow);
+    root.setProperty('--line', s.line);
+    root.background = s.bg; // the inline first-paint colour in newtab.html
+  }
 
   /* ================================================================== *
    *  Animal picker                                                      *
@@ -543,6 +601,17 @@
       h('button', { type: 'button', class: 'mini', onclick: () => { cfg.items.push({ name: '', url: '' }); save(); refreshPanel(); } }, '+ Add link'));
   }
 
+  function lowPowerToggle() {
+    const cb = h('input', { type: 'checkbox', checked: garden.lowPower,
+      onchange: () => { garden.setLowPower(cb.checked); save(); refreshPanel(); } });
+    return h('div', null,
+      h('label', { class: 'row toggle' }, h('span', null, 'Low power (30 fps, fewer animals)'), cb),
+      garden.autoLow && !T.lowPower
+        ? h('p', { class: 'note' }, 'Switched on automatically because the animation was running slowly on this computer. Untick to always use full quality here.')
+        : null);
+  }
+  AG.onAutoLowPower = () => { if (!panel.hidden) refreshPanel(); };
+
   function buildPanel() {
     body.textContent = '';
     const c = T.clock;
@@ -559,6 +628,9 @@
         toggle(T, 'flow', 'Corner to corner'),
         range(T, 'direction', 'Direction (°)', 0, 359, 1, () => {}),
         toggle(T, 'focus', 'Focus mode (hide widgets, W)'),
+        toggle(T, 'sky', 'Sky follows the time of day', updateSky),
+        lowPowerToggle(),
+        h('p', { class: 'note' }, 'Hold the cursor still and something comes to look. Double-click to drop food.'),
       ),
       widgetSection('clock',
         select(c, 'mode', 'Style', [['digital', 'Digital'], ['analogue', 'Analogue']]),
@@ -602,6 +674,7 @@
           note: 'Advanced: style anything on the page, e.g. .greeting-widget h2 { letter-spacing: .1em }' }),
       ),
       section('Import & export',
+        AG.syncAvailable ? h('p', { class: 'note' }, 'Settings, todos and notes sync on their own to other computers signed in to this browser profile (with sync on). Export is for moving them anywhere else.') : null,
         h('p', { class: 'note' }, 'Bring your Tabliss setup over: in Tabliss open Settings, click "export" at the bottom, then import that tabliss.json here.'),
         h('div', { class: 'inline wrap' },
           h('button', { type: 'button', class: 'mini primary', onclick: () => pickFile(importTabliss) }, 'Import Tabliss settings'),
@@ -631,6 +704,7 @@
     T.notes.text = keep.notes;
     save();
     garden.syncCount();
+    updateSky();
     pickSplash();
     renderWidgets();
     refreshPanel();
@@ -815,6 +889,7 @@
     AG.replaceSettings(json.settings);
     if (json.species) garden.setSpecies(json.species);
     garden.syncCount();
+    updateSky();
     pickSplash();
     renderWidgets();
     refreshPanel();
@@ -840,9 +915,11 @@
   /* ================================================================== *
    *  Go                                                                 *
    * ================================================================== */
+  updateSky();
   pickSplash();
   renderWidgets(); // lay out widgets first so the animals spawn around them
   garden.start();
   renderPicker();
   setInterval(() => { tickClock(); tickGreeting(); }, 1000);
+  setInterval(updateSky, 60000);
 })();

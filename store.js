@@ -33,6 +33,8 @@
     density: 1, speed: 1, size: 1.2, trail: 1, sparkle: 0.12,
     flow: true, direction: 49, depth: 0.25,
     randomAnimal: true,
+    sky: true,
+    lowPower: false,
     focus: false,
     customCss: '',
     // widgets
@@ -103,7 +105,141 @@
   AG.merge = merge;
   AG.clone = clone;
   AG.T = load();
-  AG.save = () => store.set('tweaks', AG.T);
+
+  /* ------------------------------------------------------------------ *
+   *  Sync. localStorage stays the fast copy every new tab starts from;  *
+   *  each setting is also mirrored to chrome.storage.sync, so settings,  *
+   *  todos and notes follow you to other computers on the same browser   *
+   *  profile, and open new tabs update each other.                       *
+   * ------------------------------------------------------------------ */
+  const sync = (window.chrome && chrome.storage && chrome.storage.sync) || null;
+  const LOCAL_ONLY = new Set(['focus', 'lowPower']); // these differ per computer
+  const SYNC_PREFIX = 'T.';
+  const CHUNK = 2000;       // chars per item, well under sync's 8 KB per-item limit
+  const FLUSH_DELAY = 2500; // ms; keeps writes under sync's 120/minute and 1800/hour limits
+  const synced = {};        // key -> JSON last written to / read from sync
+  const chunkCount = {};    // key -> number of chunk items it last used (0 = stored whole)
+  const dirty = new Set(store.get('syncDirty', [])); // changed here, not yet written to sync
+  let flushTimer = 0;
+  let pullTimer = 0;
+  let ready = false;        // the first pull from sync has finished
+
+  const syncKeys = () => Object.keys(DEFAULTS).filter(k => !LOCAL_ONLY.has(k));
+  const persistDirty = () => store.set('syncDirty', [...dirty]);
+
+  // one item per setting; a big one (long notes, many todos) is split into chunks
+  function encode(k, json, entries, stale) {
+    const key = SYNC_PREFIX + k;
+    const prev = chunkCount[k] || 0;
+    let n = 0;
+    if (json.length <= CHUNK) entries[key] = json;
+    else {
+      n = Math.ceil(json.length / CHUNK);
+      entries[key] = { chunks: n };
+      for (let i = 0; i < n; i++) entries[`${key}#${i}`] = json.slice(i * CHUNK, (i + 1) * CHUNK);
+    }
+    for (let i = n; i < prev; i++) stale.push(`${key}#${i}`);
+    chunkCount[k] = n;
+  }
+
+  function decodeAll(items) {
+    const out = {};
+    for (const k of syncKeys()) {
+      const item = items[SYNC_PREFIX + k];
+      try {
+        let json;
+        if (typeof item === 'string') { json = item; chunkCount[k] = 0; }
+        else if (isObj(item) && typeof item.chunks === 'number') {
+          const parts = [];
+          for (let i = 0; i < item.chunks; i++) {
+            const p = items[`${SYNC_PREFIX}${k}#${i}`];
+            if (typeof p !== 'string') throw new Error('missing chunk');
+            parts.push(p);
+          }
+          json = parts.join('');
+          chunkCount[k] = item.chunks;
+        } else continue;
+        JSON.parse(json);
+        out[k] = json;
+      } catch (_) { /* half-written or damaged: skip it; it gets rewritten on the next change */ }
+    }
+    return out;
+  }
+
+  function flush() {
+    clearTimeout(flushTimer);
+    flushTimer = 0;
+    if (!sync || !ready || !dirty.size) return;
+    const keys = [...dirty];
+    const entries = {}, stale = [];
+    for (const k of keys) {
+      const json = JSON.stringify(AG.T[k]);
+      encode(k, json, entries, stale);
+      synced[k] = json;
+    }
+    dirty.clear();
+    persistDirty();
+    sync.set(entries)
+      .then(() => (stale.length ? sync.remove(stale) : null))
+      .catch(err => {
+        console.warn('ASCII Garden: couldn\'t sync settings (they are still saved on this computer).', err);
+        for (const k of keys) { dirty.add(k); delete synced[k]; }
+        persistDirty();
+      });
+  }
+
+  // apply settings that changed on another computer or in another tab
+  function applyRemote(remote) {
+    const changed = [];
+    for (const [k, json] of Object.entries(remote)) {
+      if (dirty.has(k) || json === synced[k]) continue; // ours is newer, or it's our own write echoing back
+      synced[k] = json;
+      if (json === JSON.stringify(AG.T[k])) continue;
+      AG.T[k] = merge({ [k]: DEFAULTS[k] }, { [k]: JSON.parse(json) })[k];
+      changed.push(k);
+    }
+    if (changed.length) {
+      AG.T.splash.text = stripName(AG.T.splash.text);
+      store.set('tweaks', AG.T);
+      if (AG.onRemoteSettings) AG.onRemoteSettings(changed);
+    }
+  }
+
+  AG.syncAvailable = !!sync;
+  AG.save = () => {
+    store.set('tweaks', AG.T);
+    if (!sync || !ready) return;
+    for (const k of syncKeys()) if (JSON.stringify(AG.T[k]) !== synced[k]) dirty.add(k);
+    if (!dirty.size) return;
+    persistDirty();
+    if (!flushTimer) flushTimer = setTimeout(flush, FLUSH_DELAY);
+  };
+
+  if (sync) {
+    sync.get(null).then(items => {
+      const remote = decodeAll(items);
+      if (Object.keys(remote).length && !store.get('syncedBefore', false) && store.get('tweaks', null)) {
+        // first sync on a computer that already had its own settings: keep a copy, just in case
+        store.set('tweaksBeforeSync', store.get('tweaks', null));
+      }
+      applyRemote(remote);
+      store.set('syncedBefore', true);
+      ready = true;
+      // upload anything sync doesn't have yet, plus changes made here that never got sent
+      for (const k of syncKeys()) if (!(k in remote)) dirty.add(k);
+      flush();
+    }).catch(err => console.warn('ASCII Garden: couldn\'t read synced settings.', err));
+
+    chrome.storage.onChanged.addListener((changes, area) => {
+      if (area !== 'sync' || !ready || !Object.keys(changes).some(k => k.startsWith(SYNC_PREFIX))) return;
+      clearTimeout(pullTimer);
+      pullTimer = setTimeout(() => sync.get(null).then(items => applyRemote(decodeAll(items))).catch(() => {}), 150);
+    });
+    // send pending changes before the tab goes away
+    window.addEventListener('pagehide', flush);
+    document.addEventListener('visibilitychange', () => { if (document.hidden) flush(); });
+  }
+
   AG.replaceSettings = next => {
     const fresh = merge(DEFAULTS, next);
     fresh.splash.text = stripName(fresh.splash.text);
