@@ -22,7 +22,7 @@ It also has Tabliss-style widgets: a clock, a greeting, splash text, a search bo
   - Search: Google, ChatGPT, Claude, Gemini, Perplexity, DuckDuckGo or Bing. Pick one from the menu under the box, or press Tab in the box to switch. Typing a URL opens it.
   - Quick links, Todos, Notes
   - Custom CSS
-- **Focus mode** hides the widgets so you only see the animals.
+- **Focus mode** (in Tweaks) hides the widgets so you only see the animals.
 - **Import your Tabliss settings**: in Tabliss go to Settings and click *export*, then in ASCII Garden go to Tweaks → Import & export → *Import Tabliss settings*.
 - **Export and import** your ASCII Garden settings to move them to another computer.
 
@@ -43,7 +43,6 @@ To update, pull the latest changes and click the reload icon on the extension's 
 | --- | --- |
 | `1`–`7` | Switch animal |
 | `Space` | Scatter from the centre |
-| `W` | Focus mode |
 | `/` | Jump to search |
 | `Tab` / `Shift+Tab` | Switch search engine (in the search box) |
 | `T` | Add a todo (when the Todos widget is on) |

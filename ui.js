@@ -627,7 +627,7 @@
         toggle(T, 'randomAnimal', 'Random animal on every new tab'),
         toggle(T, 'flow', 'Corner to corner'),
         range(T, 'direction', 'Direction (°)', 0, 359, 1, () => {}),
-        toggle(T, 'focus', 'Focus mode (hide widgets, W)'),
+        toggle(T, 'focus', 'Focus mode (hide widgets)'),
         toggle(T, 'sky', 'Sky follows the time of day', updateSky),
         lowPowerToggle(),
         h('p', { class: 'note' }, 'Hold the cursor still and something comes to look. Double-click to drop food.'),
@@ -908,7 +908,6 @@
     if (n >= 1 && n <= garden.SPECIES.length) garden.setSpecies(garden.SPECIES[n - 1].id);
     else if (ev.key === ' ') { ev.preventDefault(); garden.scatter(window.innerWidth / 2, window.innerHeight / 2); }
     else if (ev.key === '/') { const q = $('q'); if (q) { ev.preventDefault(); q.focus(); } }
-    else if (ev.key === 'w' || ev.key === 'W') { T.focus = !T.focus; changed(); if (!panel.hidden) refreshPanel(); }
     else if ((ev.key === 't' || ev.key === 'T') && T.todos.on && !T.focus) { const t = $('todoInput'); if (t) { ev.preventDefault(); t.focus(); } }
   });
 
