@@ -418,6 +418,7 @@
     if (keys.includes('density')) garden.syncCount();
     if (keys.includes('splash') && T.splash.mode === 'random' && !splashLines().includes(splashLine)) pickSplash();
     updateSky();
+    if (keys.includes('scenery')) AG.scenery.refresh();
     if (!typingInWidget) renderWidgets();
     if (!panel.hidden && !panel.contains(a)) refreshPanel();
   };
@@ -629,6 +630,7 @@
         range(T, 'direction', 'Direction (°)', 0, 359, 1, () => {}),
         toggle(T, 'focus', 'Focus mode (hide widgets)'),
         toggle(T, 'sky', 'Sky follows the time of day', updateSky),
+        toggle(T, 'scenery', 'Colour and scenery for each animal', () => AG.scenery.refresh()),
         lowPowerToggle(),
         h('p', { class: 'note' }, 'Hold the cursor still and something comes to look. Double-click to drop food.'),
       ),
@@ -705,6 +707,7 @@
     save();
     garden.syncCount();
     updateSky();
+    AG.scenery.refresh();
     pickSplash();
     renderWidgets();
     refreshPanel();
@@ -890,6 +893,7 @@
     if (json.species) garden.setSpecies(json.species);
     garden.syncCount();
     updateSky();
+    AG.scenery.refresh();
     pickSplash();
     renderWidgets();
     refreshPanel();

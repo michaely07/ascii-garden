@@ -11,6 +11,7 @@ It also has Tabliss-style widgets: a clock, a greeting, splash text, a search bo
 - **7 animals**: Butterfly, Koi, Jellyfish, Dragonfly, Frog, Crane, Crab. Every new tab opens with a random one, and you can turn that off in Tweaks. Each one is drawn from keyboard characters and animated (wings flap, koi tails swish, jellyfish pulse, frogs hop, crabs scuttle).
 - **Click anywhere to scatter** them.
 - **Double-click to drop food**, and the nearest few come over to eat it. Hold the cursor still for a moment and one or two drift over to look at it, then lose interest and wander off when you move.
+- **Each animal brings its own scene**: a colour mood and faint scenery made of keyboard characters behind it. The butterflies get a meadow at dusk with grass along the bottom, the koi a pond with ripples, the jellyfish the deep sea with light from above, the dragonflies reeds by the water, the frogs lily pads, the cranes misty mountains, and the crabs a beach at sunset. You can turn this off in Tweaks.
 - **The sky follows the time of day**: deep navy at night, a rose glow at dawn, amber at dusk. You can turn this off in Tweaks.
 - **Settings sync**: settings, todos and notes follow you to other computers signed in to the same browser profile, and open new tabs update each other.
 - **Easy on the battery**: never more than 60 fps, 30 fps after two minutes without input, and a Low power option (30 fps, fewer animals) that switches itself on if the animation runs slowly on your computer.
@@ -55,6 +56,7 @@ To update, pull the latest changes and click the reload icon on the extension's 
 | `manifest.json` | Extension manifest (MV3, overrides the new tab page; `storage` permission for settings sync) |
 | `newtab.html` | Page shell |
 | `store.js` | Settings, their defaults, saving to `localStorage`, and syncing with `chrome.storage.sync` |
+| `scenery.js` | The backdrop for each animal: its colour mood and the scenery behind it |
 | `garden.js` | The animals: sprites, motion, depth, trails, dimming under widgets, food and curiosity, frame pacing |
 | `ui.js` | Widgets, the Tweaks panel, Tabliss import, and keyboard shortcuts |
 | `style.css` | Styles |

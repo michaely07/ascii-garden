@@ -12,8 +12,15 @@
   font-display: block;
 }
 
+/* registered so the animal's colour mood cross-fades when the animal changes */
+@property --mood-a { syntax: '<color>'; inherits: true; initial-value: transparent; }
+@property --mood-b { syntax: '<color>'; inherits: true; initial-value: transparent; }
+
 :root {
   --bg: #0b0c11;
+  --mood-a: transparent;
+  --mood-at: 50% 50%;
+  --mood-b: transparent;
   --line: rgba(255, 255, 255, 0.04);
   --glow: rgba(0, 0, 0, 0);
   --panel: rgba(22, 23, 30, 0.55);
@@ -30,18 +37,25 @@ html, body {
   height: 100%;
   overflow: hidden;
   background-color: var(--bg);
-  /* --glow is a low light along the bottom edge: rose at dawn, amber at dusk, moonlight at night (set by ui.js) */
+  /* top to bottom: a vignette for depth; the animal's colour mood (set by scenery.js);
+     --glow, a low light along the bottom edge: rose at dawn, amber at dusk, moonlight at night (set by ui.js);
+     and the faint grid */
   background-image:
+    radial-gradient(125% 110% at 50% 45%, transparent 45%, rgba(0, 0, 0, 0.5) 100%),
+    radial-gradient(75% 65% at var(--mood-at), var(--mood-a), transparent 72%),
+    radial-gradient(140% 60% at 50% 108%, var(--mood-b), transparent 72%),
     radial-gradient(130% 75% at 50% 112%, var(--glow), transparent 70%),
     linear-gradient(var(--line) 1px, transparent 1px),
     linear-gradient(90deg, var(--line) 1px, transparent 1px);
-  background-size: 100% 100%, 9px 9px, 9px 9px;
+  background-size: 100% 100%, 100% 100%, 100% 100%, 100% 100%, 9px 9px, 9px 9px;
+  transition: --mood-a 1.2s ease, --mood-b 1.2s ease;
   color: var(--text);
   font-family: "Bricolage Grotesque", ui-sans-serif, system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
   user-select: none;
 }
 
-#garden { position: fixed; inset: 0; width: 100%; height: 100%; z-index: 0; }
+#scenery, #garden { position: fixed; inset: 0; width: 100%; height: 100%; z-index: 0; }
+#scenery { pointer-events: none; opacity: 0; transition: opacity 0.5s ease; }
 button, input, select, textarea { font-family: inherit; }
 [hidden] { display: none !important; }
 

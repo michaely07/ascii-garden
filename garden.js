@@ -523,6 +523,7 @@
     // on a fresh tab they fade in one by one; when switching animals they fade in together
     for (let i = 0; i < n; i++) addCreature(spawn(sp, { fade: true, delay: initial ? rand(0.15, 1.4) : 0 }));
     AG.store.set('species', sp.id);
+    if (AG.scenery) AG.scenery.set(sp);
     if (AG.onSpecies) AG.onSpecies(sp);
   }
 

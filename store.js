@@ -34,6 +34,7 @@
     flow: true, direction: 49, depth: 0.25,
     randomAnimal: true,
     sky: true,
+    scenery: true,
     lowPower: false,
     focus: false,
     customCss: '',
