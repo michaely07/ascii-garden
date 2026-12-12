@@ -373,12 +373,16 @@
     syncCount();
   }
 
-  /* ---------- widgets as soft obstacles ---------- *
-   * Every visible widget is a box the animals flow around, so the clock and   *
-   * search stay readable. The boxes add up to a smooth "hill"; animals slide  *
-   * downhill, so one caught between two stacked widgets escapes sideways.     */
+  /* ---------- widgets dim what passes under them ---------- *
+   * Animals swim straight through the clock, search and the rest, but each   *
+   * character fades as it slides under a widget (and back as it comes out),  *
+   * so the text stays readable. The fade is soft at the edges and eased over *
+   * time, so even a darting koi dims smoothly.                               */
   let obstacles = [];
-  const OB_PAD = 6;
+  const DIM_PAD = 10;    // px around each widget that counts as "under" it
+  const DIM_SOFT = 22;   // px either side of that edge over which the dimming ramps
+  const DIM_TO = 0.18;   // how much of a character is left showing under a widget
+  const DIM_TIME = 0.3;  // s; how quickly a character catches up with where it is
 
   function refreshObstacles() {
     obstacles = [];
@@ -388,7 +392,7 @@
       if (r.width < 1 || r.height < 1) continue;
       obstacles.push({
         cx: r.left + r.width / 2, cy: r.top + r.height / 2,
-        hw: r.width / 2 + OB_PAD, hh: r.height / 2 + OB_PAD,
+        hw: r.width / 2 + DIM_PAD, hh: r.height / 2 + DIM_PAD,
       });
     }
   }
@@ -399,45 +403,23 @@
     return Math.hypot(Math.max(qx, 0), Math.max(qy, 0)) + Math.min(Math.max(qx, qy), 0);
   }
 
-  // 0 when clear of every widget, rising as you get closer, above 1 inside one
-  function hill(x, y, zone) {
-    let p = 0;
-    for (const o of obstacles) {
-      const d = boxDist(o, x, y);
-      if (d < zone) { const f = (zone - d) / zone; p += f * f; }
-    }
-    return p;
+  // distance to the nearest widget (Infinity when there are none)
+  function widgetDist(x, y) {
+    let d = Infinity;
+    for (const o of obstacles) d = Math.min(d, boxDist(o, x, y));
+    return d;
+  }
+
+  // 0 well clear of every widget, 1 under one, easing smoothly in between
+  function coverAt(x, y) {
+    const d = widgetDist(x, y);
+    if (d >= DIM_SOFT) return 0;
+    if (d <= -DIM_SOFT) return 1;
+    const f = (DIM_SOFT - d) / (2 * DIM_SOFT);
+    return f * f * (3 - 2 * f);
   }
 
   const bodyRadius = e => Math.max(e.v.halfW, e.v.halfH) * renderScale(e) * 0.9;
-  const avoidZone = e => bodyRadius(e) + 40;
-
-  // sets e.avoidS (how hard to avoid, 0..2.5) and e.avoidX/Y (unit direction to steer)
-  function sense(e) {
-    e.avoidS = 0;
-    if (!obstacles.length) return;
-    const zone = avoidZone(e);
-    const p = hill(e.x, e.y, zone);
-    if (p <= 0) return;
-    const D = 3;
-    let gx = hill(e.x - D, e.y, zone) - hill(e.x + D, e.y, zone);
-    let gy = hill(e.x, e.y - D, zone) - hill(e.x, e.y + D, zone);
-    const gl = Math.hypot(gx, gy);
-    if (gl < 1e-6) return;
-    gx /= gl; gy /= gl;
-    e.nx = gx; e.ny = gy;
-    // heading into the widget? also slide along its edge the way the animal is already going
-    const vx = e.vx + e.kx, vy = e.vy + e.ky;
-    const vl = Math.hypot(vx, vy) || 1;
-    const into = Math.max(0, -(vx * gx + vy * gy) / vl);
-    let tx = -gy, ty = gx;
-    if (tx * vx + ty * vy < 0) { tx = -tx; ty = -ty; }
-    const dx = gx + tx * into * 1.2, dy = gy + ty * into * 1.2;
-    const dl = Math.hypot(dx, dy) || 1;
-    e.avoidX = dx / dl;
-    e.avoidY = dy / dl;
-    e.avoidS = Math.min(p, 2.5);
-  }
 
   /* ---------- creatures ---------- */
   let current = null;
@@ -479,7 +461,7 @@
       x: opts.x != null ? opts.x : rand(0, W),
       y: opts.y != null ? opts.y : rand(0, H),
       vx: 0, vy: 0, kx: 0, ky: 0,
-      ax: 0, ay: 0, avoidS: 0, avoidX: 0, avoidY: 0, nx: 0, ny: 0, detour: 0,
+      dim: null, dimAvg: 0, // per-character dimming under widgets (allocated when first needed)
       hasGoal: false, gx: 0, gy: 0, gkeep: 0, orbit: Math.random() < 0.5 ? -1 : 1,
       hungry: false, curious: false,
       heading: ang, wander: ang, turn: 0,
@@ -503,11 +485,6 @@
     if (sp.fixedHeading) e.heading = -Math.PI / 2;
     const tone = (Math.random() * TONES) | 0;
     e.colors = e.v.groups.map(g => toned(g.color, tone));
-    // don't spawn on top of a widget
-    if (opts.x == null && opts.y == null && obstacles.length) {
-      const zone = avoidZone(e);
-      for (let i = 0; i < 16 && hill(e.x, e.y, zone) > 0; i++) { e.x = rand(0, W); e.y = rand(0, H); }
-    }
     return e;
   }
 
@@ -559,7 +536,7 @@
   let curiousCount = 0;
 
   function dropFood(x, y) {
-    if (hill(x, y, 24) > 0) return false; // not on top of a widget
+    if (widgetDist(x, y) < 24) return false; // not on top of a widget
     const n = 8 + ((Math.random() * 5) | 0);
     for (let i = 0; i < n; i++) {
       const a = rand(0, TAU), r = rand(3, 24), v = rand(4, 16);
@@ -602,23 +579,15 @@
       e.hasGoal = true; e.gx = f.x; e.gy = f.y; e.gkeep = 0;
     } else if (e.curious) {
       e.hasGoal = true; e.gx = mouse.x; e.gy = mouse.y;
-      e.gkeep = 70 + 60 * e.z + bodyRadius(e) * 0.35; // just outside the cursor's push
+      e.gkeep = 70 + 60 * e.z + bodyRadius(e) * 0.35; // hover a little way off
     }
   }
 
-  // which way to head for the goal: straight there, or, when pressed against a widget,
-  // along its edge in whichever direction gets closer
-  function goalAngle(e) {
-    const dx = e.gx - e.x, dy = e.gy - e.y;
-    if (e.avoidS < 0.05) return Math.atan2(dy, dx);
-    let tx = -e.ny, ty = e.nx;
-    if (tx * dx + ty * dy < 0) { tx = -tx; ty = -ty; }
-    return Math.atan2(ty + e.ny * 0.5, tx + e.nx * 0.5);
-  }
+  const goalAngle = e => Math.atan2(e.gy - e.y, e.gx - e.x);
 
   function updateCuriosity(now) {
     const still = mouse.active && !mouse.overUI && now - mouse.lastMove > CURIOUS_AFTER &&
-      !foods.length && hill(mouse.x, mouse.y, 40) === 0;
+      !foods.length && widgetDist(mouse.x, mouse.y) > 40;
     if (!still || curiousCount) return;
     const pick = creatures
       .filter(e => !e.leaving && !e.hungry && e.alpha > 0.5)
@@ -666,8 +635,7 @@
     e.turn *= Math.pow(0.35, dt);
     e.turn = clamp(e.turn, -2.2, 2.2);
     e.wander += e.turn * dt;
-    // (the flow pull pauses while going around a widget, so the flow can't pin them into a nook)
-    if (T.flow && !e.sp.noFlow && e.detour <= 0 && !e.hasGoal) e.wander += angDiff(e.wander, flowAngle()) * Math.min(1, dt * 0.5);
+    if (T.flow && !e.sp.noFlow && !e.hasGoal) e.wander += angDiff(e.wander, flowAngle()) * Math.min(1, dt * 0.5);
     // head for food or a still cursor; slow down on arrival, and hover side-on around a cursor
     let slow = 1;
     if (e.hasGoal) {
@@ -677,8 +645,6 @@
       e.wander += angDiff(e.wander, a) * Math.min(1, dt * 3.5);
       slow = e.hungry ? clamp(d / 120, 0.7, 1.35) : clamp((d - e.gkeep) / 180, 0.22, 1); // hungry: eager
     }
-    // turn away from widgets (stronger than the flow pull, so they go around and then carry on)
-    if (e.avoidS > 0) e.wander += angDiff(e.wander, Math.atan2(e.avoidY, e.avoidX)) * Math.min(1, dt * 2.2 * e.avoidS);
     const s = e.base * e.speedMul * T.speed * (0.4 + 0.6 * e.z) * slow;
     const k = Math.min(1, steer * (e.hungry ? 2.5 : 1) * dt); // hungry ones turn tighter
     e.vx += (Math.cos(e.wander) * s - e.vx) * k;
@@ -714,15 +680,11 @@
       if (kick > 40 && e.hop < 0.3) {
         leap(e, Math.atan2(e.ky, e.kx), Math.min(520, 200 + kick * 0.9));
         e.kx = e.ky = 0;
-      } else if (e.avoidS > 0.35 && e.hop < 0.3) {
-        // landed too close to a widget: hop clear of it
-        leap(e, Math.atan2(e.avoidY, e.avoidX) + rand(-0.35, 0.35), rand(200, 280));
       } else if (e.hasGoal) {
         // hop over to the food / cursor, landing right on it (a leap travels power / 5.5 px)
         const dx = e.gx - e.x, dy = e.gy - e.y, d = Math.hypot(dx, dy);
         if (d > e.gkeep + 14 && e.hop <= 0 && e.timer <= 0) {
-          const blocked = e.avoidS >= 0.05;
-          leap(e, goalAngle(e), blocked ? 300 : clamp((d - e.gkeep * 0.9) * 5.5, 120, 520));
+          leap(e, goalAngle(e), clamp((d - e.gkeep * 0.9) * 5.5, 120, 520));
           e.timer = rand(0.3, 0.75);
         } else if (e.hop <= 0) {
           e.heading += angDiff(e.heading, Math.atan2(dy, dx)) * Math.min(1, dt * 4); // face it
@@ -730,7 +692,6 @@
       } else if (e.timer <= 0) {
         let a = e.heading + rand(-0.9, 0.9);
         if (T.flow) a += angDiff(a, flowAngle()) * 0.5;
-        if (e.avoidS > 0) a += angDiff(a, Math.atan2(e.avoidY, e.avoidX)) * Math.min(1, e.avoidS * 2);
         leap(e, a, rand(160, 270) * (0.5 + 0.5 * e.z) * T.speed);
       }
     },
@@ -759,8 +720,6 @@
     const kd = Math.exp(-dt * 1.9);
     e.kx *= kd; e.ky *= kd;
 
-    sense(e);
-    e.detour = e.avoidS > 0.05 ? 1.6 : e.detour - dt;
     setGoal(e);
     MOTION[sp.motion](e, dt, t);
     if (e.hasGoal && sp.motion === 'pulse') {
@@ -771,17 +730,11 @@
       e.vy += (dy / d) * pull;
     }
 
-    // a gentle push out of the widgets' space (frogs hop away instead of sliding)
-    const push = sp.motion === 'hop' ? 0 : e.avoidS * (110 + e.base * 1.5);
-    const ease = Math.min(1, dt * 5);
-    e.ax += (e.avoidX * push - e.ax) * ease;
-    e.ay += (e.avoidY * push - e.ay) * ease;
-
-    e.x += (e.vx + e.kx + e.ax) * dt;
-    e.y += (e.vy + e.ky + e.ay) * dt;
+    e.x += (e.vx + e.kx) * dt;
+    e.y += (e.vy + e.ky) * dt;
 
     if (!sp.fixedHeading && sp.motion !== 'hop') {
-      const tvx = e.vx + e.kx + e.ax, tvy = e.vy + e.ky + e.ay;
+      const tvx = e.vx + e.kx, tvy = e.vy + e.ky;
       if (tvx * tvx + tvy * tvy > 9) {
         const a = Math.atan2(tvy, tvx);
         e.heading += angDiff(e.heading, a) * Math.min(1, dt * (sp.sideways ? 2.5 : 6));
@@ -898,12 +851,12 @@
     const chars = '·.-~';
     for (let i = 0; i < n - 1; i++) {
       const f = (i + 1) / n;
-      ctx.globalAlpha = e.alpha * f * 0.22 * (0.4 + 0.6 * e.z);
+      ctx.globalAlpha = e.alpha * f * 0.22 * (0.4 + 0.6 * e.z) * (1 - (1 - DIM_TO) * e.dimAvg);
       ctx.fillText(chars[i % chars.length], e.trail[i * 2], e.trail[i * 2 + 1]);
     }
   }
 
-  function drawCreature(e) {
+  function drawCreature(e, dt) {
     if (e.alpha < 0.01) return;
     const sp = e.sp;
     const v = e.v;
@@ -924,24 +877,44 @@
       const gy = e.y + oy + cos * sp.glow.at * CH;
       const r = sp.glow.radius * s * (0.8 + 0.3 * level);
       ctx.setTransform(DPR, 0, 0, DPR, 0, 0);
-      ctx.globalAlpha = e.alpha * level * (sp.glow.strength || 0.85) * fade;
+      ctx.globalAlpha = e.alpha * level * (sp.glow.strength || 0.85) * fade * (1 - (1 - DIM_TO) * e.dimAvg);
       ctx.drawImage(glowSprite(v.glow), gx - r, gy - r, r * 2, r * 2);
     }
 
-    ctx.setTransform(cos * DPR, sin * DPR, -sin * DPR, cos * DPR, (e.x + ox) * DPR, (e.y + oy) * DPR);
+    // Under a widget? Each character eases toward how covered its own spot is.
+    // Skipped (dim = null) for the many animals nowhere near one.
+    const px = e.x + ox, py = e.y + oy;
+    const near = obstacles.length > 0 && widgetDist(px, py) < bodyRadius(e) + DIM_SOFT;
+    if (near && !e.dim) e.dim = new Float32Array(v.cellCount);
+    const dim = e.dim;
+    const ease = 1 - Math.exp(-dt / DIM_TIME);
+    let dimSum = 0;
+
+    ctx.setTransform(cos * DPR, sin * DPR, -sin * DPR, cos * DPR, px * DPR, py * DPR);
     const deform = DEFORM[sp.deform];
     const base = e.alpha * fade;
+    let ci = 0;
     for (let gi = 0; gi < v.groups.length; gi++) {
       const g = v.groups[gi];
       ctx.fillStyle = e.colors[gi];
       for (const c of g.cells) {
         deform(c, g, e);
-        const a = base * g.alpha * out.a;
+        let a = base * g.alpha * out.a;
+        if (dim) {
+          const lx = out.x * CW, ly = out.y * CH;
+          const cover = near ? coverAt(px + cos * lx - sin * ly, py + sin * lx + cos * ly) : 0;
+          const d = (dim[ci] += (cover - dim[ci]) * ease);
+          dimSum += d;
+          a *= 1 - (1 - DIM_TO) * d;
+        }
+        ci++;
         if (a < 0.02) continue;
         ctx.globalAlpha = a;
         ctx.fillText(c.ch, out.x * CW, out.y * CH);
       }
     }
+    e.dimAvg = dim ? dimSum / v.cellCount : 0;
+    if (dim && !near && e.dimAvg < 0.002) { e.dim = null; e.dimAvg = 0; } // all the way out again
 
     // sparkle: occasional bright glyphs that pop on the body
     if (T.sparkle > 0 && e.z > 0.45 && !lowPower()) {
@@ -956,7 +929,7 @@
         sk.life -= 0.05;
         if (sk.life <= 0) { e.sparkle.splice(i, 1); continue; }
         deform(sk.c, sk.g, e);
-        ctx.globalAlpha = base * sk.life;
+        ctx.globalAlpha = base * sk.life * (1 - e.dimAvg); // no bright pops under a widget
         ctx.fillText(sk.ch, out.x * CW, out.y * CH);
       }
     }
@@ -1039,7 +1012,7 @@
       if (e.leaving && e.alpha < 0.02) creatures.splice(i, 1);
     }
     drawFood(dt);
-    for (const e of creatures) drawCreature(e);
+    for (const e of creatures) drawCreature(e, dt);
 
     drawRipples(dt);
     ctx.globalAlpha = 1;

@@ -2,7 +2,7 @@
 
 ![ASCII Garden](docs/screenshot.png)
 
-A Chrome new tab page full of little animals made of keyboard characters. They drift across the screen at different depths, flow around the clock and search box so they stay readable, and scatter when you click.
+A Chrome new tab page full of little animals made of keyboard characters. They drift across the screen at different depths, fade as they pass under the clock and search box so the text stays readable, and scatter when you click.
 
 It also has Tabliss-style widgets: a clock, a greeting, splash text, a search box, quick links, todos and notes. Every widget has its own position, size, font, weight and colour.
 
@@ -56,7 +56,7 @@ To update, pull the latest changes and click the reload icon on the extension's 
 | `manifest.json` | Extension manifest (MV3, overrides the new tab page; `storage` permission for settings sync) |
 | `newtab.html` | Page shell |
 | `store.js` | Settings, their defaults, saving to `localStorage`, and syncing with `chrome.storage.sync` |
-| `garden.js` | The animals: sprites, motion, depth, trails, widget avoidance, food and curiosity, frame pacing |
+| `garden.js` | The animals: sprites, motion, depth, trails, dimming under widgets, food and curiosity, frame pacing |
 | `ui.js` | Widgets, the Tweaks panel, Tabliss import, and keyboard shortcuts |
 | `style.css` | Styles |
 | `fonts/` | Bricolage Grotesque (text) and IBM Plex Mono (the animals), bundled so it looks the same on every computer |
